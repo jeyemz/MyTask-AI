@@ -1,0 +1,70 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mytaskai-web
+    ports:
+      - "3000:3000"
+    environment:
+      - API_PROXY_TARGET=http://backend:8000
+    env_file:
+      - path: .env.local
+        required: false
+    depends_on:
+      - backend
+    volumes:
+      - .:/app
+      - /app/node_modules
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: mytaskai-backend
+    # Mount source for local dev; --reload picks up edits without rebuilding the image.
+    volumes:
+      - ./backend/app:/app/app
+    command:
+      [
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--reload",
+        "--reload-dir",
+        "/app/app",
+      ]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Keep data across restarts (do not wipe tables on startup).
+      - RESET_DB_ON_START=false
+      - DATABASE_URL=mysql+pymysql://mytaskai:mytaskai_password@mysql:3306/mytask_ai_db?charset=utf8mb4
+      - JWT_SECRET=change-me-dev-only
+      # Links in invite / reminder emails (open in the user's browser on the host machine).
+      - FRONTEND_URL=http://localhost:3000
+      # Reminder emails format due_at in this IANA zone (can override via .env REMINDER_EMAIL_TIMEZONE).
+      - TZ=Asia/Singapore
+    depends_on:
+      - mysql
+    restart: unless-stopped
+
+  mysql:
+    image: mysql:8.0
+    container_name: mytaskai-mysql
+    environment:
+      - MYSQL_ROOT_PASSWORD=rootpassword
+      - MYSQL_DATABASE=mytask_ai_db
+      - MYSQL_USER=mytaskai
+      - MYSQL_PASSWORD=mytaskai_password
+    volumes:
+      - mysql_data:/var/lib/mysql
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
